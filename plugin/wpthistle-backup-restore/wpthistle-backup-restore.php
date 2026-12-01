@@ -113,6 +113,15 @@ define( 'STALE_LOCK_CHECK_HOOK', 'wpthistle_backup_stale_lock_check' );
 // regardless), same as before this feature existed.
 define( 'WPTHISTLE_BACKUP_SELF_ADVANCE_MAX_CHAIN', 200 );
 
+// Traffic-driven advance fallback: how long a single ordinary site
+// request may spend advancing a job on its shutdown hook before
+// yielding to the next request (see maybe_traffic_advance()). Deliberately
+// half the WP-Cron path's 20s budget -- the carrying request has
+// already spent part of its execution-time limit serving its own
+// response, and job steps are checkpointed, so a shorter slice costs
+// nothing but one more page load somewhere on the site.
+define( 'WPTHISTLE_BACKUP_TRAFFIC_ADVANCE_BUDGET_SECONDS', 10 );
+
 function activate() {
 	migrate_from_legacy_wpguard();
 	migrate_schedule_to_day_time();
@@ -514,6 +523,13 @@ function boot() {
 
 	add_action( 'wpthistle_backup_cron_advance', __NAMESPACE__ . '\\cron_advance' );
 
+	// Traffic-driven advance fallback: registered on every load, but
+	// the callback itself is near-free when no job is active (one
+	// indexed SELECT via Job_Store::get_running()) and gates out
+	// WP-Cron/WP-CLI/installing requests and the advance AJAX actions
+	// before even that -- see maybe_traffic_advance() and Traffic_Advance.
+	add_action( 'shutdown', __NAMESPACE__ . '\\maybe_traffic_advance' );
+
 	// Phase 5 (self-chaining job advance, Vex-audited 2026-11-01, see
 	// self_chain_advance()'s own docblock for the finding detail):
 	// deliberately also registered _nopriv_ -- the request this answers is a
@@ -570,14 +586,8 @@ function boot() {
  * closed-tab protection backups always have.
  */
 function cron_advance( string $job_id ) {
-	$deadline = time() + 20;
-	while ( time() < $deadline ) {
-		$job_row = Job_Store::get( $job_id );
-		$is_restore = null !== $job_row && 'restore' === ( $job_row['checkpoint']['kind'] ?? 'backup' );
-		$job = $is_restore ? Restore_Orchestrator::advance( $job_id ) : Job_Orchestrator::advance( $job_id );
-		if ( in_array( $job['status'] ?? '', array( 'verified', 'failed', 'not_found' ), true ) ) {
-			return;
-		}
+	if ( advance_job_loop( $job_id, 20 ) ) {
+		return; // Terminal -- the pre-refactor loop returned here too, skipping the reschedule/chain below.
 	}
 	// Passive fallback, unchanged from before Phase 5: if nothing else
 	// ever pings this job again (self-chaining below exhausted,
@@ -587,6 +597,117 @@ function cron_advance( string $job_id ) {
 	wp_schedule_single_event( time() + 5, 'wpthistle_backup_cron_advance', array( $job_id ) );
 
 	self_chain_advance( $job_id );
+}
+
+/**
+ * The step loop shared by every advance path: repeatedly advance one
+ * bounded unit of work (Job_Orchestrator::advance() /
+ * Restore_Orchestrator::advance(), each internally guarded by
+ * Job_Store's per-job GET_LOCK) until the job reaches a terminal
+ * status or the time budget runs out. Extracted from cron_advance()
+ * so the traffic-driven fallback below runs the exact same loop
+ * rather than a second implementation that could drift from it --
+ * the paths differ only in budget and in what they do when the loop
+ * yields (cron_advance() reschedules its WP-Cron event and fires the
+ * self-chain loopback; maybe_traffic_advance() deliberately does neither,
+ * the next ordinary request is its continuation).
+ *
+ * @return bool True if the job reached a terminal status inside the
+ *   loop, false if the budget ran out with the job still in progress.
+ */
+function advance_job_loop( string $job_id, int $budget_seconds ): bool {
+	$deadline = time() + $budget_seconds;
+	while ( time() < $deadline ) {
+		$job_row = Job_Store::get( $job_id );
+		$is_restore = null !== $job_row && 'restore' === ( $job_row['checkpoint']['kind'] ?? 'backup' );
+		$job = $is_restore ? Restore_Orchestrator::advance( $job_id ) : Job_Orchestrator::advance( $job_id );
+		if ( in_array( $job['status'] ?? '', array( 'verified', 'failed', 'not_found' ), true ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Traffic-driven advance fallback, fired on the shutdown hook of
+ * every ordinary request (registered in boot()).
+ *
+ * Why this exists: cron_advance() only ever runs if WP-Cron's spawn
+ * (itself a loopback request) fires, and self_chain_advance() is a
+ * loopback too. On a host where loopback requests never complete --
+ * proven live: a site whose cron schedule sat frozen for months,
+ * every scheduled job stranding until the stale-lock reaper failed
+ * it -- both paths are dead at once, and the only remaining advance
+ * was a human watching the admin page. This fallback needs nothing
+ * external and nothing loopback: the requests a site already gets
+ * (visitors, crawlers, monitors, the admin's own browsing) each carry
+ * the active job forward one bounded slice, after their own response
+ * has been served. On a healthy host it changes nothing observable --
+ * the WP-Cron/loopback paths finish jobs within seconds, long before
+ * random traffic needs to -- it only ever matters on hosts where
+ * those paths never fire at all.
+ *
+ * Cost when idle: one indexed SELECT (Job_Store::get_running()). No
+ * new cron events, no outbound requests. Concurrency: the per-job
+ * GET_LOCK discipline is unchanged -- Job_Store::is_locked() is a
+ * cheap pre-check so a request that finds another path mid-advance
+ * skips immediately instead of spinning, and each advance() call
+ * inside the loop still acquires the lock itself (or reports the
+ * current state without touching the job), so a traffic-driven
+ * advance can never run concurrently with a cron, loopback, or admin
+ * advance of the same job.
+ */
+function maybe_traffic_advance(): void {
+	$action = isset( $_REQUEST['action'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['action'] ) ) : '';
+	if ( ! Traffic_Advance::request_is_eligible(
+		defined( 'DOING_CRON' ) && DOING_CRON,
+		defined( 'WP_CLI' ) && WP_CLI,
+		function_exists( 'wp_installing' ) && wp_installing(),
+		$action
+	) ) {
+		return;
+	}
+
+	try {
+		$job = Job_Store::get_running();
+		if ( null === $job || ! Traffic_Advance::is_active_status( (string) $job['status'] ) ) {
+			return; // No active job -- the common case, one query spent.
+		}
+		$job_id = (string) $job['job_id'];
+		if ( Job_Store::is_locked( $job_id ) ) {
+			return; // Another advance path holds this job right now; it doesn't need this request.
+		}
+
+		// The response has already been composed; detach from the
+		// client where the SAPI allows it so the slice below never
+		// delays a page load, and keep running if the client leaves.
+		ignore_user_abort( true );
+		if ( function_exists( 'fastcgi_finish_request' ) ) {
+			fastcgi_finish_request();
+		}
+
+		// Observability: this line is how a stranded-then-recovered
+		// job's log proves which path moved it. Same redacting Logger
+		// construction Job_Orchestrator::log() uses (the message itself
+		// is a fixed literal, but the discipline is the point).
+		$logger = new Logger( array_merge( array( Settings::get_app_password() ), Notifications::all_secret_values() ) );
+		Job_Store::append_log(
+			$job_id,
+			$logger->entry(
+				$job_id,
+				(string) ( $job['step'] ?? 'advance' ),
+				'info',
+				'Traffic-driven advance: an ordinary site request is advancing this job in-process (no WP-Cron event or loopback request involved).'
+			)
+		);
+
+		advance_job_loop( $job_id, WPTHISTLE_BACKUP_TRAFFIC_ADVANCE_BUDGET_SECONDS );
+	} catch ( \Throwable $e ) {
+		// A fallback must never break the request it rode in on. The
+		// response is already served by the time this runs; swallow
+		// and let the next request (or another advance path) retry.
+		return;
+	}
 }
 
 /**
