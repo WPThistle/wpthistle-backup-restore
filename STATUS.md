@@ -1,5 +1,9 @@
 # STATUS — WPThistle Backup and Restore plugin (formerly WPGuard Nextcloud Backup, see 2.0.0 entry)
 
+## 2.10.0 — Traffic-driven job advance, 2026-12-02
+
+Scheduled backups no longer depend on WP-Cron. A new Traffic_Advance path runs a bounded 10-second slice of an active job on ordinary site traffic (a shutdown hook), so a host where WP-Cron spawn or loopback never fires still completes its backups. The cron path (20s budget, reschedule, self-chain loopback) is unchanged. Nine new unit tests cover the eligibility matrix and active-status set. Live proof before release: the dev build ran on the clone site with the external wp-cron ping disabled, and the overnight scheduled backup completed on traffic alone (backup 20261202T060939Z-673d572b, finished 03:44:53 CST).
+
 ## 2.9.1 — Documentation and release-process fixes (external review), 2026-11-06
 
 An external reviewer (Nova, Meta Muse) cloned the repo at HEAD (`8788632`, v2.9.0) and read the code, docs, tests, CI, and release history. Core engineering (read-back SHA-256 verification, restore E2E drills, threat model, ADRs, per-release audit loop) assessed as strong. Findings were documentation/release-process issues, not backup-core bugs — no backup/restore logic changed this release.
