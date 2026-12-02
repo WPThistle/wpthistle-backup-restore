@@ -5,7 +5,7 @@ Tags: backup, restore, nextcloud, webdav, disaster-recovery
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.9.1
+Stable tag: 2.10.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -186,6 +186,9 @@ separate entries toward N, so you'll reach your kept-count limit one
 backup sooner than expected.
 
 == Changelog ==
+
+= 2.10.0 =
+Scheduled backups no longer depend on WP-Cron firing. Jobs now also advance on ordinary site traffic: when a request arrives while a backup or restore job is active, the plugin runs a bounded slice of the job in the background of that request, and the next ordinary request carries it forward. This is the fallback that keeps scheduled backups moving on hosts where WP-Cron spawn or loopback never fires -- proven on the test site, where the cron schedule had sat frozen for months and every scheduled backup stranded until the stale-lock reaper failed it. The cron and loopback paths are unchanged and still work where they fire. Nine new unit tests cover the eligibility rules.
 
 = 2.9.1 =
 Documentation and release-process fixes following an external code review. The "View details" popup on the Plugins screen (shown since 2.8.0) was describing the Phase 1 MVP -- manual backups only, no scheduling, no retention, no one-click restore -- long after all of that shipped. Rewritten to describe what 2.9.1 actually does, and to stop assuming every destination is Nextcloud (Download Now and ownCloud/OpenCloud needed no server setup at all). README.md on GitHub had the same two problems (a stale version number, and several Nextcloud-only descriptions of now-multi-backend features). Added an automated check that fails the build if the plugin's version ever disagrees across its own header, this file, README.md, and STATUS.md -- this has drifted stale twice now, this time not a manual fix alone. Also corrected the repo's own `LICENSE` file (named the pre-rename plugin, and was too short for GitHub to recognize as GPLv2 -- now the full canonical license text) and removed lingering "(MVP)" framing from `docs/operations.md`/`docs/architecture.md` where the underlying gaps it described are still real but the MVP framing was not. No backup/restore logic changed.
