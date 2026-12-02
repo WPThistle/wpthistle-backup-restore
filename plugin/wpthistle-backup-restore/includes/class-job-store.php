@@ -241,6 +241,22 @@ class Job_Store {
 		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::lock_name( $job_id ) ) );
 	}
 
+	/**
+	 * Read-only peek at the same advisory lock try_lock() acquires:
+	 * true while ANY connection holds it. IS_USED_LOCK() returns the
+	 * holding connection's id, or NULL when the lock is free. This is
+	 * only a cheap pre-check for callers that would rather skip than
+	 * spin (the traffic-driven advance in the main plugin file) -- it
+	 * is NOT a substitute for try_lock(), which remains the actual
+	 * mutual-exclusion primitive every advance path races on; a false
+	 * here guarantees nothing about the instant after it returns.
+	 */
+	public static function is_locked( string $job_id ): bool {
+		global $wpdb;
+		$used = $wpdb->get_var( $wpdb->prepare( 'SELECT IS_USED_LOCK(%s)', self::lock_name( $job_id ) ) );
+		return null !== $used;
+	}
+
 	private static function lock_name( string $job_id ): string {
 		return 'wpthistle_backup_job_' . $job_id;
 	}
