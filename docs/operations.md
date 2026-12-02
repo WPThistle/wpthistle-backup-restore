@@ -279,6 +279,38 @@ To remove it: delete the job on whichever service was used. There is
 nothing on this plugin's side to undo — the plugin was never aware the
 job existed.
 
+### A lighter option for quiet sites: a phone uptime monitor
+
+Since v2.10.0, a scheduled backup does not need WP-Cron to fire. The
+first ordinary page request after a slot falls due claims the job, and
+each later request advances it at the end of that request. On a quiet
+site, the checks from a free uptime-monitor app on your phone are
+enough traffic to walk a backup to completion over a few hours, and
+the same app watches your site around the clock and alerts you if it
+goes down.
+
+Two conditions matter:
+
+- The check has to be a **web (HTTP/HTTPS) check** that loads a page.
+  A network ping or a TCP port check never reaches WordPress and
+  cannot advance anything.
+- The checks have to keep coming at a reasonable interval. A check
+  every 15 to 60 minutes is plenty. A backup on a very quiet site may
+  take hours to finish this way, which is fine for a daily or weekly
+  schedule.
+
+Examples: IMSO (Is My Server Online) on Android is free, with
+unlimited sites and push notifications, and its Web check type does
+exactly this. On iPhone, Scott's Pinger does the same job, with free
+checks that run from the phone itself. Hosted monitors that request
+your pages on a schedule work too. Nothing about this is specific to
+one app: any monitor whose checks load your site's pages counts as
+traffic.
+
+This is a convenience, not a requirement. A site with regular
+visitors needs none of it, and the cron-ping route above remains the
+firmer option for a site that has to hit a tight schedule.
+
 ## Retention (Phase 2, 2026-10-20)
 
 Settings page has a "Keep last N backups" number field, default **0 =
