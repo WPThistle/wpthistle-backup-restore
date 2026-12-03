@@ -41,7 +41,7 @@ class CLI_Command {
 		$max_steps = 100000;
 		for ( $i = 0; $i < $max_steps; $i++ ) {
 			$job = Job_Orchestrator::advance( $job_id );
-			\WP_CLI::log( sprintf( '[%s] step=%s status=%s', gmdate( 'H:i:s' ), $job['step'] ?? '?', $job['status'] ?? '?' ) );
+			\WP_CLI::log( sprintf( '[%s] step=%s status=%s', wp_date( 'H:i:s T' ), $job['step'] ?? '?', $job['status'] ?? '?' ) );
 			if ( in_array( $job['status'] ?? '', array( 'verified', 'failed', 'not_found' ), true ) ) {
 				break;
 			}
@@ -102,7 +102,7 @@ class CLI_Command {
 		$max_steps = 1000000;
 		for ( $i = 0; $i < $max_steps; $i++ ) {
 			$job = Restore_Orchestrator::advance( $job_id );
-			\WP_CLI::log( sprintf( '[%s] step=%s status=%s', gmdate( 'H:i:s' ), $job['step'] ?? '?', $job['status'] ?? '?' ) );
+			\WP_CLI::log( sprintf( '[%s] step=%s status=%s', wp_date( 'H:i:s T' ), $job['step'] ?? '?', $job['status'] ?? '?' ) );
 			if ( in_array( $job['status'] ?? '', array( 'verified', 'failed', 'not_found' ), true ) ) {
 				break;
 			}
@@ -182,7 +182,7 @@ class CLI_Command {
 		$max_steps = 1000000;
 		for ( $i = 0; $i < $max_steps; $i++ ) {
 			$job = Restore_Orchestrator::advance( $job_id );
-			\WP_CLI::log( sprintf( '[%s] step=%s status=%s', gmdate( 'H:i:s' ), $job['step'] ?? '?', $job['status'] ?? '?' ) );
+			\WP_CLI::log( sprintf( '[%s] step=%s status=%s', wp_date( 'H:i:s T' ), $job['step'] ?? '?', $job['status'] ?? '?' ) );
 			if ( in_array( $job['status'] ?? '', array( 'verified', 'failed', 'not_found' ), true ) ) {
 				break;
 			}
