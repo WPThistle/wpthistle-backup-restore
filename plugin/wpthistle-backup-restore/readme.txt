@@ -5,7 +5,7 @@ Tags: backup, restore, nextcloud, webdav, disaster-recovery
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.10.1
+Stable tag: 2.10.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -186,6 +186,9 @@ separate entries toward N, so you'll reach your kept-count limit one
 backup sooner than expected.
 
 == Changelog ==
+
+= 2.10.2 =
+The rest of the user-facing times follow 2.10.1's lead: the admin page's backup status lines ("Last backup: succeeded at …", the stalled-job message, the last-verified line) and the WP-CLI progress clock now show the site's local time with its abbreviation instead of UTC. All displays share one conversion helper. Storage, manifests, logs, and backup IDs are unchanged.
 
 = 2.10.1 =
 Notification times now show in the site's own timezone, with its abbreviation (for example "2026-12-03 04:41:41 CST"), instead of UTC. Backup times are still stored in GMT internally; only the times printed in notification emails and messages changed. The generic webhook payload is unchanged.
