@@ -12,7 +12,7 @@ HTTPS WebDAV — or straight to your browser with "Download Now," zero
 cloud dependency — with read-back SHA-256 verification on every
 component before anything is ever reported as a successful backup.
 
-**Status:** v2.10.0. Manual or scheduled backups, retention pruning,
+**Status:** v2.10.1. Manual or scheduled backups, retention pruning,
 incremental file backups, multi-backend support (Nextcloud, ownCloud,
 OpenCloud, or local download), one-click in-place restore (from either
 the configured destination or an uploaded backup bundle), a Migrate

@@ -1,5 +1,9 @@
 # STATUS — WPThistle Backup and Restore plugin (formerly WPGuard Nextcloud Backup, see 2.0.0 entry)
 
+## 2.10.1 — Notification times in the site timezone, 2026-12-03
+
+Owner request: the Finished time in backup notifications was printed in UTC. A new Notifications::format_finished() converts the stored GMT updated_at into wp_timezone() and appends the zone abbreviation at that date (CST/CDT as applicable); the plain-text message, the HTML email, and every channel built on the shared alert text inherit it. Storage is unchanged (GMT throughout), and the generic webhook's finished_at payload still carries the raw stored value. Three new unit tests cover a standard-time conversion, a daylight-time conversion, and the HTML email.
+
 ## 2.10.0 — Traffic-driven job advance, 2026-12-02
 
 Scheduled backups no longer depend on WP-Cron. A new Traffic_Advance path runs a bounded 10-second slice of an active job on ordinary site traffic (a shutdown hook), so a host where WP-Cron spawn or loopback never fires still completes its backups. The cron path (20s budget, reschedule, self-chain loopback) is unchanged. Nine new unit tests cover the eligibility matrix and active-status set. Live proof before release: the dev build ran on the clone site with the external wp-cron ping disabled, and the overnight scheduled backup completed on traffic alone (backup 20261202T060939Z-673d572b, finished 03:44:53 CST).
