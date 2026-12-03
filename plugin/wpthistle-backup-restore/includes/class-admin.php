@@ -1049,8 +1049,8 @@ class Admin {
 		if ( 'verified' === $status ) {
 			return array(
 				'class' => 'ok',
-				/* translators: %s: UTC timestamp. */
-				'text'  => sprintf( __( 'Last backup: succeeded at %s UTC.', 'wpthistle-backup-restore' ), $job['updated_at'] ),
+				/* translators: %s: timestamp in the site's timezone, with its abbreviation. */
+				'text'  => sprintf( __( 'Last backup: succeeded at %s.', 'wpthistle-backup-restore' ), Time_Format::local( (string) $job['updated_at'], wp_timezone() ) ),
 			);
 		}
 		if ( 'failed' === $status ) {
@@ -1075,8 +1075,8 @@ class Admin {
 			}
 			return array(
 				'class' => 'error',
-				/* translators: 1: start time, 2: last-progress time, both UTC. */
-				'text'  => sprintf( __( 'Last backup: stalled — started at %1$s UTC, no progress since %2$s UTC. It will be automatically recovered shortly, or use Cancel / Reset Stuck Job below.', 'wpthistle-backup-restore' ), $job['created_at'], $job['updated_at'] ),
+				/* translators: 1: start time, 2: last-progress time, both in the site's timezone with its abbreviation. */
+				'text'  => sprintf( __( 'Last backup: stalled — started at %1$s, no progress since %2$s. It will be automatically recovered shortly, or use Cancel / Reset Stuck Job below.', 'wpthistle-backup-restore' ), Time_Format::local( (string) $job['created_at'], wp_timezone() ), Time_Format::local( (string) $job['updated_at'], wp_timezone() ) ),
 			);
 		}
 		return array( 'class' => 'neutral', 'text' => __( 'Last backup: unknown status.', 'wpthistle-backup-restore' ) );
@@ -1143,7 +1143,7 @@ class Admin {
 
 			<?php if ( $latest_verified ) : ?>
 				<p><strong><?php esc_html_e( 'Last verified backup:', 'wpthistle-backup-restore' ); ?></strong>
-				<?php echo esc_html( $latest_verified['backup_id'] . ' (' . $latest_verified['updated_at'] . ' UTC)' ); ?></p>
+				<?php echo esc_html( $latest_verified['backup_id'] . ' (' . Time_Format::local( (string) $latest_verified['updated_at'], wp_timezone() ) . ')' ); ?></p>
 			<?php else : ?>
 				<p><em><?php esc_html_e( 'No verified backup yet.', 'wpthistle-backup-restore' ); ?></em></p>
 			<?php endif; ?>
