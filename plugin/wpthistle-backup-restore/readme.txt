@@ -5,7 +5,7 @@ Tags: backup, restore, nextcloud, webdav, disaster-recovery
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.10.0
+Stable tag: 2.10.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -186,6 +186,9 @@ separate entries toward N, so you'll reach your kept-count limit one
 backup sooner than expected.
 
 == Changelog ==
+
+= 2.10.1 =
+Notification times now show in the site's own timezone, with its abbreviation (for example "2026-12-03 04:41:41 CST"), instead of UTC. Backup times are still stored in GMT internally; only the times printed in notification emails and messages changed. The generic webhook payload is unchanged.
 
 = 2.10.0 =
 Scheduled backups no longer depend on WP-Cron firing. Jobs now also advance on ordinary site traffic: when a request arrives while a backup or restore job is active, the plugin runs a bounded slice of the job in the background of that request, and the next ordinary request carries it forward. This is the fallback that keeps scheduled backups moving on hosts where WP-Cron spawn or loopback never fires -- proven on the test site, where the cron schedule had sat frozen for months and every scheduled backup stranded until the stale-lock reaper failed it. The cron and loopback paths are unchanged and still work where they fire. Nine new unit tests cover the eligibility rules.
