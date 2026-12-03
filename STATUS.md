@@ -1,5 +1,9 @@
 # STATUS — WPThistle Backup and Restore plugin (formerly WPGuard Nextcloud Backup, see 2.0.0 entry)
 
+## 2.10.2 — Every user-facing time in the site timezone, 2026-12-03
+
+The owner generalized 2.10.1 into a standing standard: any time a user sees or interacts with is local with the zone named, unless there is a specific reason otherwise. The conversion moved into a shared pure helper, Time_Format::local() (GMT string + caller-supplied timezone, the Daily_Trigger discipline), which Notifications::format_finished() now delegates to. The admin page's three UTC displays (succeeded-at status line, stalled-job message, last-verified line) use it, and the WP-CLI progress clock switched from gmdate() to wp_date() so it ticks in site time with its abbreviation. Deliberately unchanged, as machine records rather than user displays: stored timestamps (GMT), manifest created_at_utc/completed_at_utc, log time_utc, the DB export's generated_at_utc header, and backup IDs. Four new unit tests cover the helper itself; the 2.10.1 notification tests still cover the notification surface end to end.
+
 ## 2.10.1 — Notification times in the site timezone, 2026-12-03
 
 Owner request: the Finished time in backup notifications was printed in UTC. A new Notifications::format_finished() converts the stored GMT updated_at into wp_timezone() and appends the zone abbreviation at that date (CST/CDT as applicable); the plain-text message, the HTML email, and every channel built on the shared alert text inherit it. Storage is unchanged (GMT throughout), and the generic webhook's finished_at payload still carries the raw stored value. Three new unit tests cover a standard-time conversion, a daylight-time conversion, and the HTML email.
