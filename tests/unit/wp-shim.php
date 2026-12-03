@@ -63,6 +63,14 @@ if ( ! function_exists( '__' ) ) {
 		return $text;
 	}
 }
+if ( ! function_exists( 'wp_timezone' ) ) {
+	// Tests set $GLOBALS['__wpguard_test_timezone'] to an IANA zone name
+	// to exercise site-timezone rendering; default matches a site whose
+	// WordPress timezone is UTC.
+	function wp_timezone() {
+		return new DateTimeZone( $GLOBALS['__wpguard_test_timezone'] ?? 'UTC' );
+	}
+}
 if ( ! function_exists( 'get_option' ) ) {
 	function get_option( $key, $default = false ) {
 		return $GLOBALS['__wpguard_test_options'][ $key ] ?? $default;
