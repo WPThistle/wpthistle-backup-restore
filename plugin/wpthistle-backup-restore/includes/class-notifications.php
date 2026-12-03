@@ -74,6 +74,26 @@ class Notifications {
 	}
 
 	/**
+	 * The job's updated_at, stored in GMT (Job_Store writes it with
+	 * current_time( 'mysql', true )), rendered in the site's own
+	 * timezone with its abbreviation -- "2026-12-03 04:41:41 CST" for a
+	 * 10:41:41 GMT finish on an America/Chicago site -- because a
+	 * notification's reader thinks in the site's local time, not UTC
+	 * (owner request, 2026-12-03). An empty or unparseable stored value
+	 * is returned unchanged rather than inventing a time.
+	 */
+	private static function format_finished( string $updated_at ): string {
+		if ( '' === $updated_at ) {
+			return '';
+		}
+		$dt = \DateTimeImmutable::createFromFormat( 'Y-m-d H:i:s', $updated_at, new \DateTimeZone( 'UTC' ) );
+		if ( false === $dt ) {
+			return $updated_at;
+		}
+		return $dt->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s T' );
+	}
+
+	/**
 	 * Pure. The fields every rich/structured builder below needs
 	 * (result label for a subject/title, the raw backup_id/finished/
 	 * error, and a plain ok/is_test pair to branch on) in one place, so
@@ -94,7 +114,7 @@ class Notifications {
 				? __( 'Test notification', 'wpthistle-backup-restore' )
 				: ( $ok ? __( 'Scheduled backup succeeded', 'wpthistle-backup-restore' ) : __( 'Scheduled backup FAILED', 'wpthistle-backup-restore' ) ),
 			'backup_id'   => $is_test ? '' : (string) ( $job['backup_id'] ?? '' ),
-			'finished'    => $is_test ? '' : (string) ( $job['updated_at'] ?? '' ),
+			'finished'    => $is_test ? '' : self::format_finished( (string) ( $job['updated_at'] ?? '' ) ),
 			'error'       => ( ! $is_test && ! $ok ) ? (string) ( $job['error'] ?? '' ) : '',
 		);
 	}
@@ -131,8 +151,8 @@ class Notifications {
 		$lines[] = sprintf( __( 'Site: %s', 'wpthistle-backup-restore' ), $site_name );
 		/* translators: %s: backup ID. */
 		$lines[] = sprintf( __( 'Backup ID: %s', 'wpthistle-backup-restore' ), $job['backup_id'] ?? '' );
-		/* translators: %s: UTC timestamp. */
-		$lines[] = sprintf( __( 'Finished: %s UTC', 'wpthistle-backup-restore' ), $job['updated_at'] ?? '' );
+		/* translators: %s: finish timestamp in the site's timezone, with its abbreviation (e.g. "2026-12-03 04:41:41 CST"). */
+		$lines[] = sprintf( __( 'Finished: %s', 'wpthistle-backup-restore' ), $ctx['finished'] );
 		if ( ! $ok && ! empty( $job['error'] ) ) {
 			$lines[] = '';
 			/* translators: %s: the error message the backup failed with. */
@@ -193,7 +213,7 @@ class Notifications {
 			$rows[] = array( __( 'Backup ID', 'wpthistle-backup-restore' ), $context['backup_id'] );
 		}
 		if ( '' !== $context['finished'] ) {
-			$rows[] = array( __( 'Finished', 'wpthistle-backup-restore' ), $context['finished'] . ' UTC' );
+			$rows[] = array( __( 'Finished', 'wpthistle-backup-restore' ), $context['finished'] );
 		}
 		if ( '' !== $context['error'] ) {
 			$rows[] = array( __( 'Error', 'wpthistle-backup-restore' ), $context['error'] );
