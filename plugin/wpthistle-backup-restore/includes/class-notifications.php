@@ -74,23 +74,12 @@ class Notifications {
 	}
 
 	/**
-	 * The job's updated_at, stored in GMT (Job_Store writes it with
-	 * current_time( 'mysql', true )), rendered in the site's own
-	 * timezone with its abbreviation -- "2026-12-03 04:41:41 CST" for a
-	 * 10:41:41 GMT finish on an America/Chicago site -- because a
-	 * notification's reader thinks in the site's local time, not UTC
-	 * (owner request, 2026-12-03). An empty or unparseable stored value
-	 * is returned unchanged rather than inventing a time.
+	 * The job's updated_at rendered for a reader: Time_Format::local()
+	 * in the site's own timezone (owner standard, 2026-12-03 -- a
+	 * notification's reader thinks in the site's local time, not UTC).
 	 */
 	private static function format_finished( string $updated_at ): string {
-		if ( '' === $updated_at ) {
-			return '';
-		}
-		$dt = \DateTimeImmutable::createFromFormat( 'Y-m-d H:i:s', $updated_at, new \DateTimeZone( 'UTC' ) );
-		if ( false === $dt ) {
-			return $updated_at;
-		}
-		return $dt->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s T' );
+		return Time_Format::local( $updated_at, wp_timezone() );
 	}
 
 	/**
