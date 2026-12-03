@@ -125,6 +125,47 @@ function test_build_alert_text_failure_includes_error_and_settings_link() {
 	wpguard_assert( str_contains( $text['message'], 'https://example.test/settings' ), 'the message must link back to the settings page' );
 }
 
+// 2026-12-03 (owner request): notification times render in the site's
+// timezone with its abbreviation, not in UTC -- the stored updated_at is
+// GMT, so 10:41:41 GMT is 04:41:41 CST on an America/Chicago site.
+
+function test_build_alert_text_finished_time_uses_site_timezone() {
+	$GLOBALS['__wpguard_test_timezone'] = 'America/Chicago';
+	try {
+		$job  = array( 'status' => 'verified', 'backup_id' => '20261203T104141Z-aabbccdd', 'updated_at' => '2026-12-03 10:41:41' );
+		$text = Notifications::build_alert_text( $job, 'My Site', 'https://example.test/settings' );
+		wpguard_assert( str_contains( $text['message'], 'Finished: 2026-12-03 04:41:41 CST' ), 'the Finished line must show the GMT stored time converted into the site timezone with its abbreviation' );
+		wpguard_assert( ! str_contains( $text['message'], 'UTC' ), 'no part of the message may still label the time UTC' );
+		wpguard_assert_equals( '2026-12-03 04:41:41 CST', $text['finished'], 'the finished context field must carry the converted time for the rich builders' );
+	} finally {
+		unset( $GLOBALS['__wpguard_test_timezone'] );
+	}
+}
+
+function test_build_alert_text_finished_time_abbreviation_follows_dst() {
+	$GLOBALS['__wpguard_test_timezone'] = 'America/Chicago';
+	try {
+		$job  = array( 'status' => 'verified', 'backup_id' => 'x', 'updated_at' => '2026-07-15 12:00:00' );
+		$text = Notifications::build_alert_text( $job, 'My Site', 'https://example.test/' );
+		wpguard_assert( str_contains( $text['message'], 'Finished: 2026-07-15 07:00:00 CDT' ), 'a July finish must render in CDT, not CST -- the abbreviation comes from the zone at that date' );
+	} finally {
+		unset( $GLOBALS['__wpguard_test_timezone'] );
+	}
+}
+
+function test_build_email_html_finished_time_uses_site_timezone() {
+	$GLOBALS['__wpguard_test_timezone'] = 'America/Chicago';
+	try {
+		$job  = array( 'status' => 'verified', 'backup_id' => '20261203T104141Z-aabbccdd', 'updated_at' => '2026-12-03 10:41:41' );
+		$text = Notifications::build_alert_text( $job, 'My Site', 'https://example.test/settings' );
+		$html = Notifications::build_email_html( $text, '' );
+		wpguard_assert( str_contains( $html, '2026-12-03 04:41:41 CST' ), 'the HTML email Finished row must show the site-timezone time' );
+		wpguard_assert( ! str_contains( $html, 'UTC' ), 'the HTML email must not label the time UTC anywhere' );
+	} finally {
+		unset( $GLOBALS['__wpguard_test_timezone'] );
+	}
+}
+
 function test_build_test_text_is_distinguishable_from_a_real_alert() {
 	$text = Notifications::build_test_text( 'My Site' );
 	wpguard_assert( str_contains( $text['title'], 'Test notification' ), 'a test notification title must never read like a real backup outcome' );
