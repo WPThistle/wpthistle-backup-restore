@@ -4,7 +4,11 @@
 
 # WPThistle Backup and Restore
 
+[![Version](https://img.shields.io/github/v/release/WPThistle/wpthistle-backup-restore)](https://github.com/WPThistle/wpthistle-backup-restore/releases/latest)
 [![CI](https://github.com/WPThistle/wpthistle-backup-restore/actions/workflows/ci.yml/badge.svg)](https://github.com/WPThistle/wpthistle-backup-restore/actions/workflows/ci.yml)
+[![Downloads](https://img.shields.io/github/downloads/WPThistle/wpthistle-backup-restore/total)](https://github.com/WPThistle/wpthistle-backup-restore/releases)
+[![License](https://img.shields.io/github/license/WPThistle/wpthistle-backup-restore)](https://github.com/WPThistle/wpthistle-backup-restore/blob/main/LICENSE)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-FFDD00?logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/ItsMNLOP)
 
 A WordPress plugin that backs up your site's database and files to a
 Nextcloud, ownCloud, or OpenCloud server you control over authenticated
