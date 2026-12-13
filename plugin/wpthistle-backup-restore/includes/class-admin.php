@@ -595,6 +595,12 @@ class Admin {
 			'notify_on_failure' => isset( $_POST['notify_on_failure'] ) ? ! empty( $_POST['notify_on_failure'] ) : false,
 			'notify_on_success' => isset( $_POST['notify_on_success'] ) ? ! empty( $_POST['notify_on_success'] ) : false,
 			'notify_email_enabled' => isset( $_POST['notify_email_enabled'] ) ? ! empty( $_POST['notify_email_enabled'] ) : false,
+			'notify_email_send_to_admin' => isset( $_POST['notify_email_send_to_admin'] ) ? ! empty( $_POST['notify_email_send_to_admin'] ) : false,
+			// A plain text field (recipients are addresses, not a
+			// credential), so wp_unslash() only, same as
+			// notify_telegram_chat_id below; Settings::save() splits,
+			// validates, and normalizes the list itself.
+			'notify_email_recipients' => isset( $_POST['notify_email_recipients'] ) ? wp_unslash( $_POST['notify_email_recipients'] ) : '',
 			// Every notification channel credential below follows app_password's
 			// own convention: wp_unslash() only, no sanitize_text_field(),
 			// since a webhook URL or token can legitimately contain
@@ -1393,8 +1399,11 @@ class Admin {
 				<tr>
 					<th><?php esc_html_e( 'Email', 'wpthistle-backup-restore' ); ?></th>
 					<td>
-						<label><input type="checkbox" id="wpthistle_backup_notify_email_enabled" <?php checked( $settings['notify_email_enabled'] ); ?>> <?php esc_html_e( 'Enable', 'wpthistle-backup-restore' ); ?></label>
-						<p class="description"><?php esc_html_e( 'Sent to this site\'s admin email, via whatever mail delivery WordPress already has configured. This plugin does not add its own.', 'wpthistle-backup-restore' ); ?></p>
+						<label><input type="checkbox" id="wpthistle_backup_notify_email_enabled" <?php checked( $settings['notify_email_enabled'] ); ?>> <?php esc_html_e( 'Enable', 'wpthistle-backup-restore' ); ?></label><br>
+						<label><input type="checkbox" id="wpthistle_backup_notify_email_send_to_admin" <?php checked( $settings['notify_email_send_to_admin'] ); ?>> <?php esc_html_e( 'Send to Site Admin', 'wpthistle-backup-restore' ); ?> (<?php echo esc_html( (string) get_option( 'admin_email' ) ); ?>)</label><br>
+						<label for="wpthistle_backup_notify_email_recipients"><?php esc_html_e( 'Additional recipients', 'wpthistle-backup-restore' ); ?></label>
+						<input type="text" id="wpthistle_backup_notify_email_recipients" value="<?php echo esc_attr( $settings['notify_email_recipients'] ); ?>" class="regular-text" placeholder="name@example.com, other@example.com">
+						<p class="description"><?php esc_html_e( 'Sent via whatever mail delivery WordPress already has configured. This plugin does not add its own. The site admin address above is read when each email is sent, so it follows any change under Settings > General automatically. Additional recipients get the same notices; separate addresses with a comma or semicolon.', 'wpthistle-backup-restore' ); ?></p>
 					</td>
 				</tr>
 				<tr>
@@ -1577,7 +1586,7 @@ class Admin {
 				'wpthistle_backup_retention', 'wpthistle_backup_retention_daily', 'wpthistle_backup_retention_weekly',
 				'wpthistle_backup_retention_monthly', 'wpthistle_backup_incremental',
 				'wpthistle_backup_notify_on_failure', 'wpthistle_backup_notify_on_success',
-				'wpthistle_backup_notify_email_enabled',
+				'wpthistle_backup_notify_email_enabled', 'wpthistle_backup_notify_email_send_to_admin', 'wpthistle_backup_notify_email_recipients',
 				'wpthistle_backup_notify_discord_enabled', 'wpthistle_backup_notify_discord_webhook_url',
 				'wpthistle_backup_notify_slack_enabled', 'wpthistle_backup_notify_slack_webhook_url',
 				'wpthistle_backup_notify_pushover_enabled', 'wpthistle_backup_notify_pushover_user_key', 'wpthistle_backup_notify_pushover_api_token',
@@ -1789,6 +1798,8 @@ class Admin {
 					notify_on_failure: document.getElementById('wpthistle_backup_notify_on_failure').checked ? '1' : '',
 					notify_on_success: document.getElementById('wpthistle_backup_notify_on_success').checked ? '1' : '',
 					notify_email_enabled: document.getElementById('wpthistle_backup_notify_email_enabled').checked ? '1' : '',
+					notify_email_send_to_admin: document.getElementById('wpthistle_backup_notify_email_send_to_admin').checked ? '1' : '',
+					notify_email_recipients: document.getElementById('wpthistle_backup_notify_email_recipients').value,
 					notify_discord_enabled: document.getElementById('wpthistle_backup_notify_discord_enabled').checked ? '1' : '',
 					notify_discord_webhook_url: document.getElementById('wpthistle_backup_notify_discord_webhook_url').value,
 					notify_discord_webhook_url_clear: clearCheckboxValue('wpthistle_backup_notify_discord_webhook_url_clear'),

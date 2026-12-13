@@ -146,6 +146,30 @@ if ( ! function_exists( 'home_url' ) ) {
 		return 'https://unit-test.example.test';
 	}
 }
+// Email-recipient tests (2.11.0): Settings::save() validates with
+// is_email()/sanitize_email(), and Notifications' email channel calls
+// wp_mail(). The shim's is_email() uses filter_var's validator, close
+// enough to WordPress's own for the well-formed/malformed shapes the
+// tests exercise. wp_mail() never sends anything -- every call is
+// recorded into $GLOBALS['__wpguard_test_mail_calls'] for assertions
+// and reported as sent.
+$GLOBALS['__wpguard_test_mail_calls'] = array();
+if ( ! function_exists( 'is_email' ) ) {
+	function is_email( $email ) {
+		return false !== filter_var( trim( (string) $email ), FILTER_VALIDATE_EMAIL ) ? $email : false;
+	}
+}
+if ( ! function_exists( 'sanitize_email' ) ) {
+	function sanitize_email( $email ) {
+		return preg_replace( '/[^a-zA-Z0-9!#$%&\'*+\-\/=?^_`{|}~@.\[\]]/', '', trim( (string) $email ) );
+	}
+}
+if ( ! function_exists( 'wp_mail' ) ) {
+	function wp_mail( $to, $subject, $message, $headers = '' ) {
+		$GLOBALS['__wpguard_test_mail_calls'][] = array( 'to' => $to, 'subject' => $subject, 'message' => $message, 'headers' => $headers );
+		return true;
+	}
+}
 if ( ! class_exists( 'WP_Error' ) ) {
 	class WP_Error {
 		private array $errors = array();

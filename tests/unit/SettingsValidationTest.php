@@ -652,6 +652,98 @@ function test_legacy_app_password_constant_still_locks() {
 	wpguard_assert_equals( 'legacy-constant-sourced-secret', Settings::get_app_password(), 'get_app_password() must fall back to reading the legacy constant' );
 }
 
+// Email recipients (2.11.0, owner spec 2026-12-13): a "Send to Site
+// Admin" checkbox (admin address resolved at send time, never stored)
+// plus a comma/semicolon-separated additional-recipients field.
+
+function test_email_send_to_admin_defaults_checked_before_any_save() {
+	$GLOBALS['__wpguard_test_options'] = array();
+	wpguard_assert( true === Settings::get_notify_email_send_to_admin(), 'a fresh install must default Send to Site Admin to checked, preserving the pre-2.11.0 behavior of always emailing the admin' );
+}
+
+function test_email_send_to_admin_defaults_checked_for_pre_2110_stored_settings() {
+	// An upgrading install's stored settings predate the key entirely.
+	$GLOBALS['__wpguard_test_options'] = array(
+		Settings::OPTION_KEY => array( 'notify_email_enabled' => true ),
+	);
+	wpguard_assert( true === Settings::get_notify_email_send_to_admin(), 'stored settings with no send_to_admin key (an upgrade from before 2.11.0) must read as checked, so the upgrade changes nothing until an admin saves otherwise' );
+	$recipients = Settings::resolve_email_recipients( Settings::get_all(), 'admin@example.com' );
+	wpguard_assert_equals( array( 'admin@example.com' ), $recipients, 'an upgraded install with no additional recipients must resolve to exactly the site admin, as before 2.11.0' );
+}
+
+function test_email_recipients_save_normalizes_separators_whitespace_and_duplicates() {
+	$GLOBALS['__wpguard_test_options'] = array();
+	$result = Settings::save( array(
+		'nextcloud_url' => 'https://nc.example.com', 'nextcloud_user' => 'u', 'remote_folder' => 'backups', 'app_password' => 'pw',
+		'notify_email_enabled' => '1', 'notify_email_send_to_admin' => '1',
+		'notify_email_recipients' => '  one@example.com ; two@example.com, ONE@example.com ,, ',
+	) );
+	wpguard_assert( true === $result['ok'], 'a valid mixed-separator recipient list must be accepted' );
+	wpguard_assert_equals( 'one@example.com, two@example.com', Settings::get_all()['notify_email_recipients'], 'the stored list must be trimmed, de-duplicated case-insensitively, and comma-joined' );
+}
+
+function test_email_recipients_invalid_address_rejected_on_save() {
+	$GLOBALS['__wpguard_test_options'] = array();
+	$result = Settings::save( array(
+		'nextcloud_url' => 'https://nc.example.com', 'nextcloud_user' => 'u', 'remote_folder' => 'backups', 'app_password' => 'pw',
+		'notify_email_enabled' => '1', 'notify_email_send_to_admin' => '1',
+		'notify_email_recipients' => 'one@example.com, not-an-address',
+	) );
+	wpguard_assert( false === $result['ok'], 'an invalid address in the additional-recipients list must reject the save' );
+	wpguard_assert( isset( $result['errors']['notify_email_recipients'] ), 'the error must be reported against the notify_email_recipients field' );
+}
+
+function test_email_enabled_without_any_recipient_blocks_save() {
+	$GLOBALS['__wpguard_test_options'] = array();
+	$result = Settings::save( array(
+		'nextcloud_url' => 'https://nc.example.com', 'nextcloud_user' => 'u', 'remote_folder' => 'backups', 'app_password' => 'pw',
+		'notify_email_enabled' => '1',
+		'notify_email_recipients' => '',
+	) );
+	wpguard_assert( false === $result['ok'], 'email enabled with Send to Site Admin unchecked (omitted) and an empty additional list must block the save -- a channel pointed at nobody' );
+	wpguard_assert( isset( $result['errors']['notify_email_recipients'] ), 'the blocked save must carry a clear error on the recipients field' );
+}
+
+function test_email_enabled_with_additional_recipients_only_saves() {
+	$GLOBALS['__wpguard_test_options'] = array();
+	$result = Settings::save( array(
+		'nextcloud_url' => 'https://nc.example.com', 'nextcloud_user' => 'u', 'remote_folder' => 'backups', 'app_password' => 'pw',
+		'notify_email_enabled' => '1',
+		'notify_email_recipients' => 'alerts@example.com',
+	) );
+	wpguard_assert( true === $result['ok'], 'email enabled with the admin box unchecked but a non-empty additional list must save' );
+	wpguard_assert( false === Settings::get_notify_email_send_to_admin(), 'the omitted send_to_admin checkbox on a real save must store unchecked' );
+}
+
+function test_email_disabled_without_any_recipient_saves() {
+	$GLOBALS['__wpguard_test_options'] = array();
+	$result = Settings::save( array(
+		'nextcloud_url' => 'https://nc.example.com', 'nextcloud_user' => 'u', 'remote_folder' => 'backups', 'app_password' => 'pw',
+		'notify_email_recipients' => '',
+	) );
+	wpguard_assert( true === $result['ok'], 'a disabled email channel with no recipients must save fine -- the blocked-save rule only applies to an ENABLED channel' );
+}
+
+function test_resolve_email_recipients_admin_plus_additional() {
+	$all = array( 'notify_email_send_to_admin' => true, 'notify_email_recipients' => 'one@example.com, two@example.com' );
+	wpguard_assert_equals( array( 'admin@example.com', 'one@example.com', 'two@example.com' ), Settings::resolve_email_recipients( $all, 'admin@example.com' ), 'admin first, then the additional list in order' );
+}
+
+function test_resolve_email_recipients_additional_only() {
+	$all = array( 'notify_email_send_to_admin' => false, 'notify_email_recipients' => 'alerts@example.com' );
+	wpguard_assert_equals( array( 'alerts@example.com' ), Settings::resolve_email_recipients( $all, 'admin@example.com' ), 'with the admin box unchecked, only the additional list receives email' );
+}
+
+function test_resolve_email_recipients_dedupes_admin_also_in_list() {
+	$all = array( 'notify_email_send_to_admin' => true, 'notify_email_recipients' => 'Admin@Example.com, other@example.com' );
+	wpguard_assert_equals( array( 'admin@example.com', 'other@example.com' ), Settings::resolve_email_recipients( $all, 'admin@example.com' ), 'an admin address also typed into the additional list (any case) must not produce a duplicate send' );
+}
+
+function test_parse_email_recipient_list_splits_on_comma_and_semicolon() {
+	wpguard_assert_equals( array( 'a@example.com', 'b@example.com', 'c@example.com' ), Settings::parse_email_recipient_list( 'a@example.com;b@example.com, c@example.com;' ), 'both separators must split, empties dropped' );
+	wpguard_assert_equals( array(), Settings::parse_email_recipient_list( ' , ; ' ), 'a separators-only string parses to an empty list' );
+}
+
 return array(
 	'test_rejects_plain_http_url',
 	'test_accepts_https_url',
@@ -709,4 +801,15 @@ return array(
 	'test_forget_connection_is_safe_when_nothing_is_configured',
 	'test_legacy_app_password_constant_still_locks',
 	'test_locked_app_password_purges_stored_wp_options_value',
+	'test_email_send_to_admin_defaults_checked_before_any_save',
+	'test_email_send_to_admin_defaults_checked_for_pre_2110_stored_settings',
+	'test_email_recipients_save_normalizes_separators_whitespace_and_duplicates',
+	'test_email_recipients_invalid_address_rejected_on_save',
+	'test_email_enabled_without_any_recipient_blocks_save',
+	'test_email_enabled_with_additional_recipients_only_saves',
+	'test_email_disabled_without_any_recipient_saves',
+	'test_resolve_email_recipients_admin_plus_additional',
+	'test_resolve_email_recipients_additional_only',
+	'test_resolve_email_recipients_dedupes_admin_also_in_list',
+	'test_parse_email_recipient_list_splits_on_comma_and_semicolon',
 );

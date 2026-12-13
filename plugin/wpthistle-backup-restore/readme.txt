@@ -5,7 +5,7 @@ Tags: backup, restore, nextcloud, webdav, disaster-recovery
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.10.2
+Stable tag: 2.11.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -186,6 +186,9 @@ separate entries toward N, so you'll reach your kept-count limit one
 backup sooner than expected.
 
 == Changelog ==
+
+= 2.11.0 =
+Email notifications no longer have to go only to the site admin. The Email channel gains a "Send to Site Admin" checkbox (checked by default, and the admin address is read when each email is sent, so it follows any change to the site admin email automatically) plus an "Additional recipients" field for a comma- or semicolon-separated list of extra addresses. Saving with email enabled but no recipient at all is now rejected with an explanation instead of silently sending nowhere. Existing installs behave exactly as before until the new settings are changed.
 
 = 2.10.2 =
 The rest of the user-facing times follow 2.10.1's lead: the admin page's backup status lines ("Last backup: succeeded at …", the stalled-job message, the last-verified line) and the WP-CLI progress clock now show the site's local time with its abbreviation instead of UTC. All displays share one conversion helper. Storage, manifests, logs, and backup IDs are unchanged.

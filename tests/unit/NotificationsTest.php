@@ -1,6 +1,7 @@
 <?php
 namespace WPThistle\BackupRestore\Tests;
 use WPThistle\BackupRestore\Notifications;
+use WPThistle\BackupRestore\Settings;
 
 // Covers only the pure request builders (exact URL/headers/body shape,
 // and each channel's own documented formatting limits). The actual
@@ -395,6 +396,76 @@ function test_build_slack_request_with_icon_block_text_is_capped_at_3000_chars()
 	wpguard_assert( mb_strlen( $body['text'], 'UTF-8' ) > 3000, 'the top-level text field (not inside blocks) must not be truncated by the 3000-char block limit' );
 }
 
+// Email recipients (2.11.0, owner spec 2026-12-13): the email channel
+// resolves its recipients at send time -- site admin (read fresh from
+// the admin_email option on every send) when "Send to Site Admin" is
+// on, plus the stored additional list, de-duplicated. Proven through
+// the real dispatch_test() send path against the shim's wp_mail()
+// capture, not just the pure resolver.
+
+function wpguard_test_dispatch_test_email( array $settings, string $admin_email ) {
+	$GLOBALS['__wpguard_test_options']   = array(
+		Settings::OPTION_KEY => $settings,
+		'admin_email'        => $admin_email,
+	);
+	$GLOBALS['__wpguard_test_mail_calls'] = array();
+	$results = Notifications::dispatch_test();
+	return array( $results, $GLOBALS['__wpguard_test_mail_calls'] );
+}
+
+function test_dispatch_test_email_goes_to_site_admin_by_default() {
+	list( $results, $calls ) = wpguard_test_dispatch_test_email( array( 'notify_email_enabled' => true ), 'admin@example.com' );
+	wpguard_assert_equals( true, $results['email'], 'the email channel must report success' );
+	wpguard_assert_equals( 1, count( $calls ), 'exactly one wp_mail call must be made' );
+	wpguard_assert_equals( array( 'admin@example.com' ), $calls[0]['to'], 'with no recipients settings stored (pre-2.11.0 shape), the email must go to exactly the site admin, as it always has' );
+}
+
+function test_dispatch_test_email_admin_plus_additional_recipients() {
+	list( $results, $calls ) = wpguard_test_dispatch_test_email(
+		array( 'notify_email_enabled' => true, 'notify_email_send_to_admin' => true, 'notify_email_recipients' => 'one@example.com, two@example.com' ),
+		'admin@example.com'
+	);
+	wpguard_assert_equals( true, $results['email'], 'the email channel must report success' );
+	wpguard_assert_equals( array( 'admin@example.com', 'one@example.com', 'two@example.com' ), $calls[0]['to'], 'the admin and every additional recipient must be on the one send' );
+}
+
+function test_dispatch_test_email_additional_recipients_only() {
+	list( $results, $calls ) = wpguard_test_dispatch_test_email(
+		array( 'notify_email_enabled' => true, 'notify_email_send_to_admin' => false, 'notify_email_recipients' => 'alerts@example.com' ),
+		'admin@example.com'
+	);
+	wpguard_assert_equals( true, $results['email'], 'the email channel must report success' );
+	wpguard_assert_equals( array( 'alerts@example.com' ), $calls[0]['to'], 'with Send to Site Admin off, the admin must NOT receive the email' );
+}
+
+function test_dispatch_test_email_dedupes_admin_also_in_additional_list() {
+	list( $results, $calls ) = wpguard_test_dispatch_test_email(
+		array( 'notify_email_enabled' => true, 'notify_email_send_to_admin' => true, 'notify_email_recipients' => 'Admin@Example.com' ),
+		'admin@example.com'
+	);
+	wpguard_assert_equals( array( 'admin@example.com' ), $calls[0]['to'], 'an admin address repeated in the additional list (different case) must appear exactly once' );
+}
+
+function test_dispatch_test_email_follows_admin_email_change() {
+	// Nothing about the recipient is stored in the plugin's settings,
+	// so a second send after the WP admin email changes must go to
+	// the NEW admin with no settings change in between.
+	$settings = array( 'notify_email_enabled' => true, 'notify_email_send_to_admin' => true, 'notify_email_recipients' => '' );
+	list( , $calls_before ) = wpguard_test_dispatch_test_email( $settings, 'old-admin@example.com' );
+	list( , $calls_after )  = wpguard_test_dispatch_test_email( $settings, 'new-admin@example.com' );
+	wpguard_assert_equals( array( 'old-admin@example.com' ), $calls_before[0]['to'], 'the first send must go to the admin as of that moment' );
+	wpguard_assert_equals( array( 'new-admin@example.com' ), $calls_after[0]['to'], 'after the site admin changes, the next send must go to the new admin automatically' );
+}
+
+function test_dispatch_test_email_with_no_recipients_reports_no_recipients() {
+	list( $results, $calls ) = wpguard_test_dispatch_test_email(
+		array( 'notify_email_enabled' => true, 'notify_email_send_to_admin' => false, 'notify_email_recipients' => '' ),
+		'admin@example.com'
+	);
+	wpguard_assert_equals( 'no recipients', $results['email'], 'an empty resolved recipient list must be reported as a failure, never silently sent' );
+	wpguard_assert_equals( 0, count( $calls ), 'wp_mail must not be called at all when there is nobody to send to' );
+}
+
 return array(
 	'test_build_discord_request_posts_json_with_content_and_no_mentions',
 	'test_build_discord_request_truncates_to_2000_chars',
@@ -442,4 +513,10 @@ return array(
 	'test_build_email_html_invalid_utf8_in_error_message_does_not_drop_error_cell',
 	'test_truncate_multibyte_does_not_split_a_multibyte_character',
 	'test_build_slack_request_with_icon_block_text_is_capped_at_3000_chars',
+	'test_dispatch_test_email_goes_to_site_admin_by_default',
+	'test_dispatch_test_email_admin_plus_additional_recipients',
+	'test_dispatch_test_email_additional_recipients_only',
+	'test_dispatch_test_email_dedupes_admin_also_in_additional_list',
+	'test_dispatch_test_email_follows_admin_email_change',
+	'test_dispatch_test_email_with_no_recipients_reports_no_recipients',
 );
