@@ -129,6 +129,25 @@ class Settings {
 			'notify_on_failure' => true,
 			'notify_on_success' => false,
 			'notify_email_enabled' => false,
+			// Email recipients (2.11.0): notify_email_send_to_admin is
+			// NOT another channel-enable flag -- it defaults TRUE,
+			// because before 2.11.0 the email channel always sent to
+			// the site admin, and an existing install upgrading into
+			// this (its stored settings have no such key, so the
+			// array_merge above lands on this default) must keep
+			// behaving exactly that way until an admin deliberately
+			// unchecks it on a real save. The admin address itself is
+			// never stored here -- it is read from
+			// get_option('admin_email') at send time (see
+			// resolve_email_recipients()), so changing the site admin
+			// changes who gets the notices with no settings touch.
+			// notify_email_recipients is a plain text field (same
+			// category as notify_gotify_url / notify_telegram_chat_id:
+			// rendered and submitted plainly, no blank-keeps-current),
+			// stored normalized by save(): comma-joined, validated,
+			// de-duplicated.
+			'notify_email_send_to_admin' => true,
+			'notify_email_recipients' => '',
 			'notify_discord_enabled' => false,
 			'notify_discord_webhook_url' => '',
 			'notify_slack_enabled' => false,
@@ -186,6 +205,86 @@ class Settings {
 	/** Notify (every enabled channel) when a SCHEDULED backup succeeds. Off by default, opt-in only, not everyone wants a routine "it worked" message. */
 	public static function get_notify_on_success(): bool {
 		return (bool) self::get_all()['notify_on_success'];
+	}
+
+	/**
+	 * Whether the email channel includes the site admin among its
+	 * recipients. Defaults true (see the defaults comment in get_all()):
+	 * true both on a fresh install and on an install that upgraded from
+	 * before 2.11.0 and has never saved since; only a real save with the
+	 * box unchecked stores false. Same pre-save/post-save convention as
+	 * get_notify_on_failure().
+	 */
+	public static function get_notify_email_send_to_admin(): bool {
+		return (bool) self::get_all()['notify_email_send_to_admin'];
+	}
+
+	/**
+	 * Pure: split a comma/semicolon-separated recipient list into
+	 * individual addresses -- trimmed, empties dropped, de-duplicated
+	 * case-insensitively (first occurrence's spelling wins). No
+	 * validation here: save() validates each entry with is_email()
+	 * before storing, and resolve_email_recipients() only ever reads
+	 * what save() stored (or the '' default).
+	 *
+	 * @return string[]
+	 */
+	public static function parse_email_recipient_list( string $raw ): array {
+		$out  = array();
+		$seen = array();
+		foreach ( preg_split( '/[,;]/', $raw ) as $piece ) {
+			$piece = trim( (string) $piece );
+			if ( '' === $piece ) {
+				continue;
+			}
+			$key = strtolower( $piece );
+			if ( isset( $seen[ $key ] ) ) {
+				continue;
+			}
+			$seen[ $key ] = true;
+			$out[]         = $piece;
+		}
+		return $out;
+	}
+
+	/**
+	 * Pure: the email channel's actual recipient list for one send --
+	 * the site admin address (only when notify_email_send_to_admin is
+	 * on) plus the stored additional recipients, de-duplicated
+	 * case-insensitively so an admin who also typed their own address
+	 * into the list is never sent two copies. $admin_email is passed in
+	 * rather than read here so the "resolved at send time, never
+	 * stored" rule lives in exactly one place: the caller
+	 * (Notifications::send_to_channel()) reads
+	 * get_option('admin_email') fresh on every send.
+	 *
+	 * @param array $all A Settings::get_all() array.
+	 * @return string[]
+	 */
+	public static function resolve_email_recipients( array $all, string $admin_email ): array {
+		$merged = array();
+		// An absent key means "never saved since 2.11.0", which the
+		// spec pins to checked -- get_all() already merges that
+		// default in, but encoding it here too keeps the rule true
+		// for any caller handing in a partial settings array.
+		$send_to_admin = ! isset( $all['notify_email_send_to_admin'] ) || ! empty( $all['notify_email_send_to_admin'] );
+		if ( $send_to_admin && '' !== trim( $admin_email ) ) {
+			$merged[] = trim( $admin_email );
+		}
+		foreach ( self::parse_email_recipient_list( (string) ( $all['notify_email_recipients'] ?? '' ) ) as $extra ) {
+			$merged[] = $extra;
+		}
+		$out  = array();
+		$seen = array();
+		foreach ( $merged as $addr ) {
+			$key = strtolower( $addr );
+			if ( isset( $seen[ $key ] ) ) {
+				continue;
+			}
+			$seen[ $key ] = true;
+			$out[]        = $addr;
+		}
+		return $out;
 	}
 
 	/**
@@ -557,6 +656,35 @@ class Settings {
 		$clean['notify_on_failure'] = self::save_checkbox( $input, 'notify_on_failure' );
 		$clean['notify_on_success'] = self::save_checkbox( $input, 'notify_on_success' );
 		$clean['notify_email_enabled'] = self::save_checkbox( $input, 'notify_email_enabled' );
+
+		// Email recipients (2.11.0): the send-to-admin box is a plain
+		// checkbox (absent on a real save = unchecked, same convention
+		// as every other checkbox here; the defaults-true behavior
+		// only ever applies before the first save, via get_all()).
+		// The additional-recipients field is plain text, NOT a secret
+		// field -- addresses are not credentials, and the admin must
+		// be able to see who is on the list, so it follows
+		// notify_gotify_url's submit-as-is semantics and is stored
+		// normalized: each entry validated with is_email(),
+		// de-duplicated, comma-joined.
+		$clean['notify_email_send_to_admin'] = self::save_checkbox( $input, 'notify_email_send_to_admin' );
+		$email_recipients = self::parse_email_recipient_list( isset( $input['notify_email_recipients'] ) ? (string) $input['notify_email_recipients'] : '' );
+		foreach ( $email_recipients as $recipient ) {
+			if ( ! is_email( $recipient ) ) {
+				$errors['notify_email_recipients'] = __( 'One of the additional email recipients does not look like a valid email address. Use a comma or semicolon between addresses.', 'wpthistle-backup-restore' );
+				break;
+			}
+		}
+		$clean['notify_email_recipients'] = implode( ', ', array_map( 'sanitize_email', $email_recipients ) );
+		// Owner's rule (2026-12-13): an enabled email channel with the
+		// admin box unchecked and an empty additional list is a
+		// channel pointed at nobody -- a failure notice that silently
+		// goes nowhere is the worst version of the problem this
+		// feature exists to catch. Block the save rather than store
+		// that configuration.
+		if ( $clean['notify_email_enabled'] && ! $clean['notify_email_send_to_admin'] && array() === $email_recipients ) {
+			$errors['notify_email_recipients'] = __( 'Email notifications are enabled but have no recipients. Check "Send to Site Admin" or add at least one additional recipient.', 'wpthistle-backup-restore' );
+		}
 
 		// Every notification channel's credential field(s): blank means
 		// "leave unchanged" (self::save_secret_field(), same rule as

@@ -197,6 +197,7 @@ wpr eval "
     'remote_folder' => 'backups',
     'notify_on_failure' => '1',
     'notify_email_enabled' => '1',
+    'notify_email_send_to_admin' => '1',
   ));
 " > /dev/null
 RESULT_A=$(run_scheduled_job_to_terminal)
@@ -205,7 +206,9 @@ STATUS_A="${RESULT_A#*|}"
 COUNT_A=$(captured_count)
 [ "$COUNT_A" = "1" ] || { echo "FAIL: expected exactly 1 captured email after a scheduled failure, got $COUNT_A. Captured: $(captured_json)"; exit 1; }
 BODY_A=$(captured_json)
-echo "$BODY_A" | grep -q '"to":"wpadmin@wpguard-test.local"' || { echo "FAIL: email must go to the site admin email. Got: $BODY_A"; exit 1; }
+# Since 2.11.0 the recipient is an array (admin + any additional
+# recipients), so the captured 'to' is a JSON list, not a bare string.
+echo "$BODY_A" | grep -q '"to":\["wpadmin@wpguard-test.local"\]' || { echo "FAIL: email must go to the site admin email. Got: $BODY_A"; exit 1; }
 echo "$BODY_A" | grep -q 'FAILED' || { echo "FAIL: subject must say FAILED. Got: $BODY_A"; exit 1; }
 echo "OK  scheduled failure sent exactly 1 alert, correct recipient, FAILED in subject"
 
@@ -282,6 +285,7 @@ wpr eval "
     'remote_folder' => 'wpguard-backups',
     'ca_bundle_path' => '/usr/local/share/ca-certificates/wpguard-test-ca.crt',
     'notify_email_enabled' => '1',
+    'notify_email_send_to_admin' => '1',
   ));
 " > /dev/null
 wpr eval "

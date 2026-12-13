@@ -735,9 +735,26 @@ class Notifications {
 		$image_extra = array( 'icon_url' => self::icon_url(), 'ok' => $text['ok'], 'is_test' => $text['is_test'] );
 		switch ( $channel ) {
 			case 'email':
+				// 2.11.0: recipients are resolved at send time --
+				// the site admin address is read fresh from
+				// get_option('admin_email') on every send (never
+				// stored in this plugin's settings), so changing
+				// the site admin changes who gets these notices
+				// automatically; the stored additional-recipients
+				// list is merged in and de-duplicated by
+				// Settings::resolve_email_recipients(). Settings
+				// save blocks an enabled channel with no recipients
+				// at all, but an empty resolved list can still
+				// occur (e.g. the admin_email option itself is
+				// blank) -- report it as a failure rather than
+				// calling wp_mail() pointed at nobody.
+				$recipients = Settings::resolve_email_recipients( $all, (string) get_option( 'admin_email' ) );
+				if ( array() === $recipients ) {
+					return 'no recipients';
+				}
 				$headers = array( 'Content-Type: text/html; charset=UTF-8' );
 				$body    = self::build_email_html( $text, self::wordmark_url() );
-				$sent    = wp_mail( get_option( 'admin_email' ), $text['email_subject'], $body, $headers );
+				$sent    = wp_mail( $recipients, $text['email_subject'], $body, $headers );
 				return $sent ? true : 'send failed';
 			case 'discord':
 				$req = self::build_discord_request( $all['notify_discord_webhook_url'], $text['title'], $text['message'], $image_extra );
