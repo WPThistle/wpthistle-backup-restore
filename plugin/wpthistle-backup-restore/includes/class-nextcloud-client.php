@@ -24,6 +24,7 @@ class Nextcloud_Client {
 
 	private string $base_url;
 	private string $user;
+	private ?string $dav_user = null;
 	private string $app_password;
 	private string $ca_bundle_path;
 	private Logger $logger;
@@ -48,7 +49,9 @@ class Nextcloud_Client {
 
 	/**
 	 * Full remote.php/dav URL for a path relative to the user's WebDAV
-	 * root. Does NOT prepend the configured destination folder — callers
+	 * root. The user segment is the account's resolved DAV principal
+	 * (see dav_path_user()), not the raw configured login name. Does
+	 * NOT prepend the configured destination folder — callers
 	 * that want a path under it must build it via relative_path() first.
 	 * (Keeping this one literal, instead of two different "relative to
 	 * what" conventions, is what fixed a real double-prefix bug found
@@ -58,7 +61,7 @@ class Nextcloud_Client {
 	 */
 	public function url_for( string $relative_path ): string {
 		$relative_path = trim( $relative_path, '/' );
-		$encoded_user = rawurlencode( $this->user );
+		$encoded_user = rawurlencode( $this->dav_path_user() );
 		$encoded_path = $relative_path === '' ? '' : implode( '/', array_map( 'rawurlencode', explode( '/', $relative_path ) ) );
 		return $this->base_url . '/remote.php/dav/files/' . $encoded_user . ( $encoded_path !== '' ? '/' . $encoded_path : '' );
 	}
@@ -68,6 +71,80 @@ class Nextcloud_Client {
 		$folder = trim( Settings::get_remote_folder(), '/' );
 		$suffix = trim( $suffix, '/' );
 		return $suffix === '' ? $folder : $folder . '/' . $suffix;
+	}
+
+	/**
+	 * The user segment for dav/files/ and dav/uploads/ URL paths: the
+	 * account's DAV principal (user ID), which is NOT necessarily the
+	 * configured login name. The two can differ — an account can
+	 * authenticate with an email-style login name (e.g.
+	 * "Backups@example.test") while its principal is a different,
+	 * shorter ID ("Backups"). Building the files/ path from the login
+	 * name then addresses a principal that does not exist: the server
+	 * answers PROPFIND on it 404 ("Principal with name ... not found")
+	 * and MKCOL under it 409 ("Parent node does not exist"), even
+	 * though authentication itself succeeded (verified live against
+	 * Nextcloud 35, 2026-12-13 — that account worked from another
+	 * client which used the login name only for its Authorization
+	 * header and took a full folder URL instead). The Authorization
+	 * header therefore keeps using the configured login name exactly
+	 * as before; only URL path segments use the resolved ID.
+	 *
+	 * Resolved lazily on first use and cached on the instance,
+	 * including the fallback: any discovery failure (transport error,
+	 * non-207 response, unparseable principal href) falls back to the
+	 * configured username, so accounts whose login name IS their user
+	 * ID — every setup that worked before this resolution existed —
+	 * behave byte-identically.
+	 */
+	private function dav_path_user(): string {
+		if ( null === $this->dav_user ) {
+			$resolved       = $this->discover_dav_principal_user();
+			$this->dav_user = ( null !== $resolved && '' !== $resolved ) ? $resolved : $this->user;
+		}
+		return $this->dav_user;
+	}
+
+	/**
+	 * Asks the server who the authenticated principal is, via a
+	 * current-user-principal PROPFIND on the dav/ root (RFC 5397; all
+	 * three verified backends are SabreDAV-family and answer this).
+	 * Returns the user ID segment of the returned principal href
+	 * (/remote.php/dav/principals/users/<UID>/), URL-decoded, or null
+	 * when the server's answer cannot be used — the caller then falls
+	 * back to the configured username.
+	 */
+	private function discover_dav_principal_user(): ?string {
+		$body     = '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>';
+		$response = $this->request(
+			'PROPFIND',
+			$this->base_url . '/remote.php/dav/',
+			array(
+				'headers' => array( 'Depth' => '0', 'Content-Type' => 'application/xml' ),
+				'body'    => $body,
+			)
+		);
+		if ( is_wp_error( $response ) || 207 !== wp_remote_retrieve_response_code( $response ) ) {
+			return null;
+		}
+		$xml_text = wp_remote_retrieve_body( $response );
+		$previous = libxml_use_internal_errors( true );
+		// LIBXML_NONET: same defense-in-depth rationale as propfind_size() (security audit finding L-03).
+		$xml = simplexml_load_string( $xml_text, 'SimpleXMLElement', LIBXML_NONET );
+		libxml_use_internal_errors( $previous );
+		if ( false === $xml ) {
+			return null;
+		}
+		$xml->registerXPathNamespace( 'd', 'DAV:' );
+		$nodes = $xml->xpath( '//d:current-user-principal/d:href' );
+		if ( ! $nodes || ! isset( $nodes[0] ) ) {
+			return null;
+		}
+		$href_path = (string) wp_parse_url( (string) $nodes[0], PHP_URL_PATH );
+		if ( 1 !== preg_match( '#/principals/users/([^/]+)#', $href_path, $matches ) ) {
+			return null;
+		}
+		return rawurldecode( $matches[1] );
 	}
 
 	/**
@@ -374,7 +451,7 @@ class Nextcloud_Client {
 
 	/** Absolute URL for a WebDAV chunking v2 upload session (or one of its chunk sub-resources). A different top-level path (uploads/) than url_for()'s files/ root. */
 	private function upload_session_url( string $upload_id, string $suffix = '' ): string {
-		$encoded_user = rawurlencode( $this->user );
+		$encoded_user = rawurlencode( $this->dav_path_user() );
 		$encoded_id   = rawurlencode( $upload_id );
 		$url = $this->base_url . '/remote.php/dav/uploads/' . $encoded_user . '/' . $encoded_id;
 		return '' === $suffix ? $url : $url . '/' . $suffix;
