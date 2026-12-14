@@ -74,6 +74,19 @@ function wpguard_test_reset_http_mock(): void {
 }
 
 /**
+ * Nextcloud_Client now resolves the account's DAV principal (a
+ * current-user-principal PROPFIND on dav/) before building any
+ * uploads/ URL -- see DavPrincipalResolutionTest.php. The chunked
+ * probe tests below must queue that discovery response first; this
+ * one resolves to the same user ('u') the test clients are built
+ * with, so the URLs under test are unchanged.
+ */
+function wpguard_test_discovery_response(): array {
+	$body = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop><d:current-user-principal><d:href>/remote.php/dav/principals/users/u/</d:href></d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>';
+	return array( 'response' => array( 'code' => 207 ), 'body' => $body );
+}
+
+/**
  * security audit finding M-01 (2026-10-23): supports_chunked_upload_v2()
  * used to treat a probe's HTTP 405 identically to 201 ("supported").
  * A probe always uses a FRESH random session id, which can't already
@@ -86,6 +99,7 @@ function wpguard_test_reset_http_mock(): void {
  */
 function test_supports_chunked_upload_v2_true_on_201() {
 	wpguard_test_reset_http_mock();
+	$GLOBALS['__wpguard_test_http_responses'][] = wpguard_test_discovery_response();
 	$GLOBALS['__wpguard_test_http_responses'][] = array( 'response' => array( 'code' => 201 ), 'body' => '' );
 	$GLOBALS['__wpguard_test_http_responses'][] = array( 'response' => array( 'code' => 204 ), 'body' => '' ); // the probe cleanup DELETE
 	$client = wpguard_test_make_client();
@@ -94,6 +108,7 @@ function test_supports_chunked_upload_v2_true_on_201() {
 
 function test_supports_chunked_upload_v2_false_on_404() {
 	wpguard_test_reset_http_mock();
+	$GLOBALS['__wpguard_test_http_responses'][] = wpguard_test_discovery_response();
 	$GLOBALS['__wpguard_test_http_responses'][] = array( 'response' => array( 'code' => 404 ), 'body' => '' );
 	$client = wpguard_test_make_client();
 	wpguard_assert( false === $client->supports_chunked_upload_v2(), 'a 404 on the probe MKCOL (OpenCloud\'s real behavior) must mean unsupported' );
@@ -104,6 +119,7 @@ function test_supports_chunked_upload_v2_false_on_405() {
 	// getting 405 must NOT be treated as "session already exists" --
 	// it means the server refuses MKCOL on this collection entirely.
 	wpguard_test_reset_http_mock();
+	$GLOBALS['__wpguard_test_http_responses'][] = wpguard_test_discovery_response();
 	$GLOBALS['__wpguard_test_http_responses'][] = array( 'response' => array( 'code' => 405 ), 'body' => '' );
 	$client = wpguard_test_make_client();
 	wpguard_assert( false === $client->supports_chunked_upload_v2(), 'a 405 on the PROBE (fresh random id, cannot already exist) must mean unsupported, not "already exists"' );
@@ -111,6 +127,7 @@ function test_supports_chunked_upload_v2_false_on_405() {
 
 function test_supports_chunked_upload_v2_caches_true_result() {
 	wpguard_test_reset_http_mock();
+	$GLOBALS['__wpguard_test_http_responses'][] = wpguard_test_discovery_response();
 	$GLOBALS['__wpguard_test_http_responses'][] = array( 'response' => array( 'code' => 201 ), 'body' => '' );
 	$GLOBALS['__wpguard_test_http_responses'][] = array( 'response' => array( 'code' => 204 ), 'body' => '' );
 	$client = wpguard_test_make_client();
@@ -122,6 +139,7 @@ function test_supports_chunked_upload_v2_caches_true_result() {
 
 function test_supports_chunked_upload_v2_caches_false_result() {
 	wpguard_test_reset_http_mock();
+	$GLOBALS['__wpguard_test_http_responses'][] = wpguard_test_discovery_response();
 	$GLOBALS['__wpguard_test_http_responses'][] = array( 'response' => array( 'code' => 405 ), 'body' => '' );
 	$client = wpguard_test_make_client();
 	wpguard_assert( false === $client->supports_chunked_upload_v2(), 'first call must correctly report unsupported' );
