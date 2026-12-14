@@ -91,12 +91,12 @@ if ( ! function_exists( 'update_option' ) ) {
 // defaults to a 200 with no body rather than erroring, so tests that
 // don't care about the HTTP layer at all are unaffected). Every call
 // is also recorded into $GLOBALS['__wpguard_test_http_calls'] for
-// assertions about what was actually requested (method/url).
+// assertions about what was actually requested (method/url/headers).
 $GLOBALS['__wpguard_test_http_responses'] = array();
 $GLOBALS['__wpguard_test_http_calls'] = array();
 if ( ! function_exists( 'wp_remote_request' ) ) {
 	function wp_remote_request( $url, $args = array() ) {
-		$GLOBALS['__wpguard_test_http_calls'][] = array( 'method' => $args['method'] ?? 'GET', 'url' => $url );
+		$GLOBALS['__wpguard_test_http_calls'][] = array( 'method' => $args['method'] ?? 'GET', 'url' => $url, 'headers' => $args['headers'] ?? array() );
 		if ( empty( $GLOBALS['__wpguard_test_http_responses'] ) ) {
 			return array( 'response' => array( 'code' => 200 ), 'body' => '' );
 		}
