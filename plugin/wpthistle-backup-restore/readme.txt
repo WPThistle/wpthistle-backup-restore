@@ -5,7 +5,7 @@ Tags: backup, restore, nextcloud, webdav, disaster-recovery
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.11.0
+Stable tag: 2.11.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -186,6 +186,9 @@ separate entries toward N, so you'll reach your kept-count limit one
 backup sooner than expected.
 
 == Changelog ==
+
+= 2.11.1 =
+Fixed: backups and connection tests failed with "MKCOL failed with HTTP 409" on Nextcloud accounts whose sign-in name differs from the account's actual WebDAV user ID -- for example, you sign in with an email-style name, but the user ID the server uses for storage paths is shorter. The plugin was building its storage paths out of the sign-in name from its settings; it now asks the server for the account's real user ID once it has signed in and builds the paths from that instead, falling back to the sign-in name if the server does not answer. Accounts where the two names are the same are completely unaffected, and your saved settings do not need to change.
 
 = 2.11.0 =
 Email notifications no longer have to go only to the site admin. The Email channel gains a "Send to Site Admin" checkbox (checked by default, and the admin address is read when each email is sent, so it follows any change to the site admin email automatically) plus an "Additional recipients" field for a comma- or semicolon-separated list of extra addresses. Saving with email enabled but no recipient at all is now rejected with an explanation instead of silently sending nowhere. Existing installs behave exactly as before until the new settings are changed.
